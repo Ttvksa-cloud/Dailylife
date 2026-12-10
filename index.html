@@ -924,6 +924,7 @@ document.addEventListener('click',async e=>{
     case 'bgapply':db.settings.bgActive=b.dataset.id;persist();applyBg();render();return;
     case 'bgnone':db.settings.bgActive=null;persist();applyBg();render();return;
     case 'bgrm':{const x=(db.settings.bgs||[]).find(v=>v.id===b.dataset.id);if(!x)return;const ok=await ask({icon:'trash',title:'حذف خلفية «'+x.name+'»؟',text:'ما راح تقدر ترجعها بعد الحذف.',confirm:'احذف'});if(!ok)return;db.settings.bgs=db.settings.bgs.filter(v=>v.id!==x.id);if(db.settings.bgActive===x.id)db.settings.bgActive=null;persist();applyBg();render();return}
+    case 'sync-on':case 'sync-now':case 'sync-off':case 'sync-cloud':case 'sync-up':case 'sync-undo':Sync.act(b.dataset.act);return;
     case 'msub':msub=b.dataset.v==='mine'?'mine':'wallet';render();if(msub==='mine')setTimeout(()=>{const f=document.querySelector('.fin-frame');if(f)f.scrollIntoView({block:'start'})},40);return;
     case 'go':go(b.dataset.v);return;
     case 'sound':db.settings.sound=!db.settings.sound;persist();pendingFx=null;render();blip(660);return;
@@ -1045,6 +1046,137 @@ function txTypeSync(f){if(!f||!f.dataset.p)return;const t=($('#'+f.dataset.p+'Ty
   if(sp)sp.textContent=t==='in'?'وزّع المبلغ على الفئات':'احفظ المصروف';if(d)d.placeholder=t==='in'?'وصف (اختياري)، مثل: ربح المتجر':'وش المصروف؟ مثل: قهوة';splitPrev(f)}
 document.addEventListener('input',e=>{const el=e.target;if(el&&el.id&&/Amt$/.test(el.id))splitPrev(el.closest('.tx-form'))});
 document.addEventListener('change',e=>{const el=e.target;if(el&&el.id&&/Type$/.test(el.id)&&el.closest('.tx-form'))txTypeSync(el.closest('.tx-form'))});
+/* >>> sync */
+/* ===== مزامنة الدفتر مع Supabase (النسخة المحلية دائماً تبقى، والسحابة نسخة ثانية) ===== */
+(function(){
+const URL_='https://pvhswqwtjroqpscmimzs.supabase.co', KEY_='sb_publishable_O-ye_4Wmwv2qFdWUi6SQbw_DnJOf1Hf', META='daftar-sync-v1', PRE='daftar-pre-sync-backup';
+let sb=null, timer=null, busy=false, seq=0, status='off', errMsg='', conflictOpen=false;
+const meta=()=>{try{return JSON.parse(localStorage.getItem(META))||{}}catch{return {}}};
+const setMeta=m=>{try{localStorage.setItem(META,JSON.stringify(Object.assign(meta(),m)))}catch{}};
+const client=()=>{if(!sb&&window.supabase)sb=window.supabase.createClient(URL_,KEY_,{auth:{autoRefreshToken:false}});return sb};
+async function session(){const c=client();if(!c)return null;try{const {data}=await c.auth.getSession();return data&&data.session||null}catch{return null}}
+const payload=()=>{const {pin,...st}=db.settings;return {days:db.days,fin:db.fin,care:db.care,settings:st}};
+const EMPTY_J=()=>JSON.stringify(norm(emptyDay()));
+const contentDays=d=>Object.keys(d||{}).filter(k=>JSON.stringify(norm(d[k]))!==EMPTY_J()).length;
+const hasContent=()=>contentDays(db.days)>0||(db.fin.tx&&db.fin.tx.length>0)||(db.fin.rec&&db.fin.rec.length>0)||Object.keys(db.care||{}).length>0;
+const _persist=persist, _tryPersist=tryPersist;
+persist=function(){_persist();touch()};
+tryPersist=function(){const r=_tryPersist();if(r)touch();return r};
+
+const LABEL={off:'غير مفعّلة',ok:'✅ دفترك محفوظ في السحابة',pending:'⏳ جاري الحفظ…',err:'⚠️ ما قدرت أحفظ الحين، بعيد المحاولة تلقائياً',nologin:'⚠️ سجّلي دخول من «المالية ← مصاريفي» عشان تشتغل',conflict:'⚠️ الدفتر تغيّر من جهاز ثاني، اختاري وش تبين'};
+function setStatus(s,msg){status=s;errMsg=msg||'';const el=document.getElementById('syncStatus');
+  if(el)el.textContent=LABEL[s]+(s==='err'&&msg?' ('+msg+')':'');
+  const cf=document.getElementById('syncConflict');if(cf)cf.hidden=s!=='conflict'}
+function touch(){if(!meta().on)return;seq++;setMeta({dirty:true});setStatus('pending');clearTimeout(timer);timer=setTimeout(push,2500)}
+
+async function cloudRow(){const c=client();const {data,error}=await c.from('exp_journal').select('data,rev,updated_at').maybeSingle();if(error)throw error;return data}
+function applyCloud(d){
+  if(hasContent()){try{localStorage.setItem(PRE,JSON.stringify({at:new Date().toISOString(),db}))}catch{
+    toast('ما قدرت أحفظ نسخة أمان، ما غيّرت شي');return false}}
+  const pin=db.settings.pin;
+  db.days={};for(const k of Object.keys(d.days||{}))db.days[k]=norm(d.days[k]);
+  db.fin=Object.assign({tx:[],rec:[]},d.fin||{});db.care=d.care||{};
+  db.settings=Object.assign({sound:false,pin:null,hideBanner:false,tasks:null},d.settings||{},{pin});
+  _persist();render();return true}
+function mergeInto(d){
+  const out={days:Object.assign({},d.days||{}),fin:{tx:[],rec:[]},care:Object.assign({},d.care||{}),settings:Object.assign({},d.settings||{})};
+  for(const k of Object.keys(db.days)){const a=out.days[k],b=db.days[k];
+    if(!a)out.days[k]=b;else if(JSON.stringify(norm(a))!==JSON.stringify(norm(b))&&JSON.stringify(b).length>JSON.stringify(a).length)out.days[k]=b}
+  for(const key of ['tx','rec']){const seen=new Set(),arr=[];
+    for(const x of [...((d.fin&&d.fin[key])||[]),...((db.fin&&db.fin[key])||[])]){const s=JSON.stringify(x);if(!seen.has(s)){seen.add(s);arr.push(x)}}
+    out.fin[key]=arr}
+  Object.assign(out.care,db.care||{});
+  return out}
+
+let again=false;
+async function push(o){
+  const m=meta();if(!m.on)return;if(status==='conflict'&&!(o&&o.force))return;if(busy){again=true;return}
+  busy=true;const my=seq;
+  try{
+    const s=await session();if(!s){setStatus('nologin');return}
+    const c=client(),body=payload();
+    if(JSON.stringify(body).length>8e6)throw new Error('حجم الدفتر كبير');
+    if(!m.baseRev){
+      const {error}=await c.from('exp_journal').insert({user_id:s.user.id,data:body,rev:1});
+      if(error){if(/duplicate key/i.test(error.message||'')){await conflict();return}throw error}
+      setMeta({baseRev:1});
+    }else{
+      const {data,error}=await c.from('exp_journal').update({data:body,rev:m.baseRev+1,updated_at:new Date().toISOString()}).eq('user_id',s.user.id).eq('rev',m.baseRev).select('rev');
+      if(error)throw error;
+      if(!data||!data.length){await conflict();return}
+      setMeta({baseRev:m.baseRev+1});
+    }
+    if(my===seq)setMeta({dirty:false});
+    setMeta({lastAt:Date.now()});setStatus(my===seq?'ok':'pending');
+  }catch(e){setStatus('err',String(e&&e.message||e).slice(0,60));clearTimeout(timer);timer=setTimeout(push,30000)}
+  finally{busy=false;if(again||(seq!==my&&meta().dirty)){again=false;clearTimeout(timer);timer=setTimeout(push,800)}}
+}
+async function useCloud(){
+  const r=await cloudRow();if(!r)return;
+  if(applyCloud(r.data)){setMeta({baseRev:r.rev,dirty:false});setStatus('ok');toast('تم تحديث الدفتر من السحابة');if(view==='settings')render()}}
+async function conflict(){
+  setStatus('conflict');if(conflictOpen)return;conflictOpen=true;
+  try{const r=await cloudRow();if(!r)return;
+    const ok=await ask({icon:'info',title:'الدفتر تغيّر من جهاز ثاني',text:`في السحابة ${contentDays(r.data.days)} يوم محفوظ، وهذا الجهاز فيه تعديلات ما انرفعت. لو اخترتي «استخدام السحابة» تنحفظ نسخة أمان من هذا الجهاز وتقدرين ترجعينها من «تخصيص ← المزامنة».`,confirm:'استخدام السحابة',cancel:'لاحقاً'});
+    if(ok)await useCloud()
+  }catch(e){setStatus('err',String(e&&e.message||e).slice(0,60))}finally{conflictOpen=false}}
+async function pull(explicit){
+  const m=meta();if(!m.on||busy)return;if(status==='conflict'&&!explicit)return;const s=await session();if(!s){setStatus('nologin');return}
+  try{const {data,error}=await client().from('exp_journal').select('rev').maybeSingle();if(error||!data)return;
+    if(data.rev>(m.baseRev||0)){if(!m.dirty)await useCloud();else await conflict()}}catch{}}
+async function enable(){
+  const s=await session();
+  if(!s){await ask({icon:'info',title:'سجّلي دخول أول',text:'افتحي «المالية ← مصاريفي» وسجّلي دخول بحسابك، وبعدها ارجعي هنا وفعّلي المزامنة.',confirm:'حسناً',cancel:''});return}
+  let r;try{r=await cloudRow()}catch(e){toast('ما قدرت أتصل: '+String(e.message||e).slice(0,50));return}
+  if(!r){setMeta({on:true,baseRev:0,dirty:true});setStatus('pending');await push();render();return}
+  if(!hasContent()){if(applyCloud(r.data)){setMeta({on:true,baseRev:r.rev,dirty:false});setStatus('ok');toast('جبت دفترك من السحابة')}render();return}
+  const ok=await ask({icon:'info',title:'فيه دفتر محفوظ في السحابة',text:`السحابة فيها ${contentDays(r.data.days)} يوم، وهذا الجهاز فيه ${contentDays(db.days)} يوم. بدمجهم مع بعض: كل الأيام تبقى، وما ينحذف شي من أي جهة، وتنحفظ نسخة أمان من هذا الجهاز.`,confirm:'ادمجهم',cancel:'إلغاء'});
+  if(!ok)return;
+  const merged=mergeInto(r.data);
+  if(applyCloud(merged)){setMeta({on:true,baseRev:r.rev,dirty:true});setStatus('pending');await push();toast('تم الدمج')}render()}
+async function uploadOver(){
+  const ok=await ask({icon:'trash',title:'استبدال السحابة بدفتر هذا الجهاز؟',text:'اللي في السحابة الحين ينمسح ويتبدل بنسخة هذا الجهاز. ما تقدرين ترجعينه.',confirm:'استبدال',cancel:'إلغاء'});
+  if(!ok)return;try{const r=await cloudRow();setMeta({baseRev:r?r.rev:0,dirty:true});setStatus('pending');await push({force:true})}catch(e){toast('ما قدرت: '+String(e.message||e).slice(0,50))}}
+async function undo(){
+  let p;try{p=JSON.parse(localStorage.getItem(PRE))}catch{}
+  if(!p||!p.db){toast('ما فيه نسخة أمان محفوظة');return}
+  const ok=await ask({icon:'up',title:'استرجاع نسخة الأمان؟',text:'بتبدل دفتر هذا الجهاز بالنسخة اللي كانت قبل آخر تحديث من السحابة.',confirm:'استرجاع',cancel:'إلغاء'});
+  if(!ok)return;
+  const pin=db.settings.pin;db.days={};for(const k of Object.keys(p.db.days||{}))db.days[k]=norm(p.db.days[k]);
+  db.fin=Object.assign({tx:[],rec:[]},p.db.fin||{});db.care=p.db.care||{};
+  db.settings=Object.assign({sound:false,pin:null,hideBanner:false,tasks:null},p.db.settings||{},{pin});
+  _persist();touch();render();toast('رجعت النسخة')}
+
+const _sh=settingsHTML;
+settingsHTML=function(){
+  const on=!!meta().on;
+  const when=meta().lastAt?new Date(meta().lastAt).toLocaleTimeString('ar-SA',{hour:'2-digit',minute:'2-digit'}):'';
+  return _sh()+`<div class="cards-grid"><section class="card lavender" id="syncCard">${head('star','المزامنة السحابية','SYNC')}
+  <p class="hint" style="margin:0 0 10px">دفترك يتحفظ على هذا الجهاز دائماً، والمزامنة تحط نسخة ثانية في Supabase حقك عشان تلقينه في أي جهاز. محمي بحسابك ولا أحد يشوفه غيرك.</p>
+  <div id="syncStatus" role="status" style="font-weight:700;margin:6px 0 12px">${LABEL[on?status==='off'?'ok':status:'off']}${on&&when?' · '+when:''}</div>
+  <div class="add-row">${on?`<button type="button" class="secondary" data-act="sync-now" data-k="sync-now">مزامنة الآن</button><button type="button" class="secondary" data-act="sync-off" data-k="sync-off">إيقاف</button>`:`<button type="button" class="primary" data-act="sync-on" data-k="sync-on">تفعيل المزامنة</button>`}</div>
+  <div id="syncConflict" class="add-row" ${status==='conflict'?'':'hidden'}><button type="button" class="secondary" data-act="sync-cloud" data-k="sync-cloud">استخدام السحابة</button><button type="button" class="secondary" data-act="sync-up" data-k="sync-up">رفع هذا الجهاز فوق السحابة</button></div>
+  <div class="add-row"><button type="button" class="secondary" data-act="sync-undo" data-k="sync-undo">استرجاع نسخة الأمان</button></div>
+  </section></div>`};
+
+window.Sync={act:async a=>{
+  try{
+    if(a==='sync-on')await enable();
+    else if(a==='sync-now'){await pull(true);if(status==='conflict'){}else{if(meta().dirty){clearTimeout(timer);await push()}else if(status!=='nologin')setStatus('ok');if(status==='ok')toast('تمت المزامنة')}}
+    else if(a==='sync-off'){const ok=await ask({title:'إيقاف المزامنة؟',text:'دفترك يبقى على هذا الجهاز كما هو، وما ينحذف شي من السحابة.',confirm:'إيقاف',cancel:'إلغاء'});if(ok){setMeta({on:false});setStatus('off');render()}}
+    else if(a==='sync-cloud')await useCloud();
+    else if(a==='sync-up')await uploadOver();
+    else if(a==='sync-undo')await undo();
+  }catch(e){toast('صار خطأ: '+String(e&&e.message||e).slice(0,50))}}};
+
+if(meta().on){status='ok'}
+addEventListener('online',()=>{if(meta().on){if(meta().dirty)push();pull()}});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&meta().on)pull()});
+setInterval(()=>{if(meta().on&&!document.hidden)pull()},60000);
+setTimeout(()=>{if(meta().on){pull().then(()=>{if(meta().dirty)push()})}},1500);
+})();
+
+/* <<< sync */
 (()=>{const S=db.settings;let ch=0;
   if(S.logo&&!(S.logos||[]).some(x=>x.src===S.logo)){(S.logos||(S.logos=[])).push({id:'l'+uid(),src:S.logo});ch=1}
   if(S.cover){(S.bgs||(S.bgs=[])).push({id:'b'+uid(),name:'الغلاف السابق',src:S.cover});delete S.cover;ch=1}
@@ -1059,4 +1191,5 @@ route();loadWx();setInterval(loadWx,18e5);setInterval(remind,15000);remind();ini
 
 </script>
 
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 </body></html>
