@@ -417,7 +417,6 @@ function sidebarHTML(){
   return `<a class="brand" href="#today" data-k="brand"><img class="journal-logo brand-logo" src="${logo()}" alt=""><span>${esc(nm('title'))}<small>MY DAILY JOURNAL</small></span></a>
   <div class="edition">دفتر شخصي للعادات والإنجاز</div>
   <nav aria-label="التنقل الرئيسي">${nav.map(([v,l,ic])=>`<button type="button" class="${cur===v?'selected':''}" data-act="go" data-v="${v}" data-k="nav:${v}" ${cur===v?'aria-current="page"':''}>${I(ic,20)}${l}</button>`).join('')}</nav>
-  <div class="side-note"><label for="sideNote">ملاحظتي</label><textarea id="sideNote" data-f="sidenote" maxlength="1500" placeholder="اكتب هنا أي شيء…">${esc(db.settings.sideNote||'')}</textarea></div>
   <div class="sidebar-bottom">${I('lock',14)}<span>بياناتك محفوظة على هذا الجهاز فقط</span></div>
   <div class="backup"><button type="button" data-act="export" data-k="sb-export">${I('down',14)}نسخة احتياطية</button></div>
   <div class="backup"><button type="button" data-act="import" data-k="sb-import">${I('up',14)}استرجاع نسخة</button></div>
@@ -549,6 +548,7 @@ function phoneCard(d){const g=phoneGoal(),v=d.phone;
   ${numField('phone','كم ساعة استخدمتِ الهاتف؟','phone',v,'ساعة','max="24" step="0.25"')}
   <progress id="phoneBar" max="100" value="${v===''?0:Math.min(100,Math.round(Number(v)/g*100))}"></progress><span class="hint" id="phoneNote">${phoneNote(v,g)}</span>
   <span class="hint">اكتبي المدة الفعلية من تقرير وقت الشاشة. نسبة الهاتف مؤقتة حتى نهاية اليوم.</span></section>`}
+function sideNoteCard(){return `<section class="card peach">${head('pen','ملاحظتي','QUICK NOTE')}<label class="sr-only" for="sideNote">ملاحظتي</label><textarea id="sideNote" class="notes" data-f="sidenote" maxlength="1500" placeholder="اكتب هنا أي شيء…">${esc(db.settings.sideNote||'')}</textarea></section>`}
 function careCard(){const L=db.settings.care||[],w=wkKey(cursor),ch=db.care[w]||{},n=L.filter(x=>ch[x.id]).length;
   return `<section class="card mint">${head('heart',esc(nm('c_care')),'WEEKLY CARE')}<p class="goal">أسبوع يبدأ ${F.dm.format(parseKey(w))}. أضيفي الأشياء بنفسك.</p>
   <div class="tasks">${L.map(x=>`<div class="care-row ${ch[x.id]?'done':''}"><button type="button" class="task-toggle" data-act="care" data-id="${x.id}" data-k="care:${x.id}" aria-pressed="${!!ch[x.id]}">${chk(ch[x.id])}<span>${esc(x.name)}</span></button><button type="button" class="rm-task" data-act="carerm" data-id="${x.id}" data-k="carerm:${x.id}" aria-label="حذف">${I('x',14)}</button></div>`).join('')||'<p class="empty-line">ما أضفتِ شيء بعد.</p>'}</div>
@@ -584,7 +584,7 @@ function restTab(d,c){
 function dayHTML(){
   const d=getDay(cursor),c=compute(d),dt=parseKey(cursor),fut=isFuture(cursor);
   const tabs=tabsDef();if(!tabs.some(t=>t[0]===tab))tab=tabs[0][0];
-  const body=tab==='daily'?`<div class="cards-grid">${tasksCard(d,c)}${prayerCard(d)}${audioSlotCard()}${waterCard(d)}${phoneCard(d)}${careCard()}</div>`:tab==='food'?foodTab(d):tab==='move'?moveTab(d,c):restTab(d,c);
+  const body=tab==='daily'?`<div class="cards-grid">${tasksCard(d,c)}${prayerCard(d)}${audioSlotCard()}${waterCard(d)}<div style="display:grid;gap:20px;align-content:start;min-width:0">${phoneCard(d)}${sideNoteCard()}</div>${careCard()}</div>`:tab==='food'?foodTab(d):tab==='move'?moveTab(d,c):restTab(d,c);
   const banner=!db.settings.hideBanner?`<div class="demo-banner"><strong>دفترك يُحفظ على هذا الجهاز</strong><span>كل ما تكتبه يبقى داخل هذا المتصفح فقط، ولا يراه أحد. حمّل نسخة احتياطية من الزر الجانبي بين فترة وفترة، خصوصاً قبل مسح بيانات المتصفح أو تغيير الجهاز.</span><button type="button" class="text-button" style="align-self:flex-start" data-act="hideBanner" data-k="hideBanner">فهمت، أخفِ هذه الرسالة</button></div>`:'';
   const warn=!storageOK?`<div class="notice error">المتصفح يمنع الحفظ في هذه الصفحة، لذلك لن تبقى بياناتك بعد إغلاقها. حمّل نسخة احتياطية قبل الخروج.</div>`:'';
   return `${banner}${warn}
