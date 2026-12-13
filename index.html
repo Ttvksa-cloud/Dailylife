@@ -329,7 +329,7 @@ function tryPersist(){try{localStorage.setItem(KEY,JSON.stringify(db));return tr
 addEventListener('pagehide',persist);
 
 let view='day', tab='daily', cursor=todayKey(), mcur=null;
-let locked=!!db.settings.pin, lockErr='';
+let locked=true, lockErr='';
 let sampleFn=null, dl=null, aiBusy=false, aiMsg='';
 let timers={}, pendingFx=null, needStrip=true, actx=null;
 const getDay=k=>db.days[k]||EMPTY;
@@ -420,7 +420,7 @@ function sidebarHTML(){
   <div class="sidebar-bottom">${I('lock',14)}<span>بياناتك محفوظة على هذا الجهاز فقط</span></div>
   <div class="backup"><button type="button" data-act="export" data-k="sb-export">${I('down',14)}نسخة احتياطية</button></div>
   <div class="backup"><button type="button" data-act="import" data-k="sb-import">${I('up',14)}استرجاع نسخة</button></div>
-  <div class="backup"><button type="button" data-act="pin" data-k="sb-pin">${I('lock',14)}${db.settings.pin?'تغيير رمز القفل':'قفل بالرمز'}</button></div>`;
+`;
 }
 function applyBg(){document.documentElement.style.setProperty('--bow','url("'+bowImg()+'")');const s=db.settings,b=(s.bgs||[]).find(x=>x.id===s.bgActive),st=document.body.style;
   if(b){const dm=Math.min(.95,Math.max(.3,(Number(s.bgDim)||70)/100));st.backgroundImage=`linear-gradient(rgba(7,6,11,${dm}),rgba(7,6,11,${dm})),url("${b.src}")`;st.backgroundSize='cover';st.backgroundPosition='center';st.backgroundAttachment='fixed';st.backgroundRepeat='no-repeat'}
@@ -443,7 +443,7 @@ function topbarHTML(){
   return `<span><span class="tiny-flower">✿</span>تابع يومك بهدوء</span>
   <div class="topbar-tools">
    ${moodSel()}<button type="button" class="sound-toggle" data-act="sound" data-k="sound" aria-pressed="${!!db.settings.sound}">${I(db.settings.sound?'vol':'mute',16)} الصوت</button>
-   ${db.settings.pin?`<button type="button" class="secondary" data-act="lock" data-k="lock">${I('lock',14)}قفل</button>`:''}
+   <button type="button" class="secondary" data-act="logout" data-k="logout">${I('lock',14)}خروج</button>
    <button type="button" class="month-pill" data-act="go" data-v="month" data-k="pill">${I('cal',16)}${F.my.format(dt)}</button>
   </div>`;
 }
@@ -1063,7 +1063,7 @@ const _persist=persist, _tryPersist=tryPersist;
 persist=function(){_persist();touch()};
 tryPersist=function(){const r=_tryPersist();if(r)touch();return r};
 
-const LABEL={off:'غير مفعّلة',ok:'✅ دفترك محفوظ في السحابة',pending:'⏳ جاري الحفظ…',err:'⚠️ ما قدرت أحفظ الحين، بعيد المحاولة تلقائياً',nologin:'⚠️ سجّلي دخول من «المالية ← مصاريفي» عشان تشتغل',conflict:'⚠️ الدفتر تغيّر من جهاز ثاني، اختاري وش تبين'};
+const LABEL={off:'غير مفعّلة',ok:'✅ دفترك محفوظ في السحابة',pending:'⏳ جاري الحفظ…',err:'⚠️ ما قدرت أحفظ الحين، بعيد المحاولة تلقائياً',nologin:'⚠️ سجّلي دخول من جديد (زر خروج ثم دخول) عشان تشتغل',conflict:'⚠️ الدفتر تغيّر من جهاز ثاني، اختاري وش تبين'};
 function setStatus(s,msg){status=s;errMsg=msg||'';const el=document.getElementById('syncStatus');
   if(el)el.textContent=LABEL[s]+(s==='err'&&msg?' ('+msg+')':'');
   const cf=document.getElementById('syncConflict');if(cf)cf.hidden=s!=='conflict'}
@@ -1174,6 +1174,37 @@ addEventListener('online',()=>{if(meta().on){if(meta().dirty)push();pull()}});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&meta().on)pull()});
 setInterval(()=>{if(meta().on&&!document.hidden)pull()},60000);
 setTimeout(()=>{if(meta().on){pull().then(()=>{if(meta().dirty)push()})}},1500);
+
+/* ===== قفل الدخول بالحساب (بدل رمز القفل) ===== */
+const lgInp='display:block;width:100%;direction:ltr;text-align:left;padding:13px 14px;margin:8px 0;border-radius:14px;border:1px solid rgba(169,112,255,.5);background:rgba(20,16,31,.55);color:inherit;font-size:16px';
+lockHTML=function(){
+  return `<div class="locked"><div class="lace-lock"><img class="journal-logo login-logo" src="${logo()}" alt=""><h1>${esc(nm('title'))}</h1><p>سجّلي دخول بحسابك لفتح دفترك.</p>
+  <form id="loginForm" autocomplete="on"><input id="lgEmail" type="email" inputmode="email" autocomplete="username" placeholder="الإيميل" aria-label="الإيميل" required style="${lgInp}">
+  <input id="lgPass" type="password" autocomplete="current-password" placeholder="كلمة السر" aria-label="كلمة السر" required style="${lgInp}">
+  <p class="pin-error" id="lgErr" role="alert"></p><button type="submit" class="primary" id="lgBtn" style="width:100%;margin-top:10px">دخول</button></form></div></div>`};
+async function afterLogin(){
+  locked=false;render();
+  try{if(!meta().on)await enable();else{await pull(true);if(meta().dirty)await push()}}catch(e){toast('صار خطأ: '+String(e&&e.message||e).slice(0,50))}}
+let lgBusy=false;
+document.addEventListener('submit',async e=>{
+  if(e.target.id!=='loginForm')return;e.preventDefault();if(lgBusy)return;
+  const em=document.getElementById('lgEmail').value.trim(),pw=document.getElementById('lgPass').value,err=document.getElementById('lgErr'),btn=document.getElementById('lgBtn');
+  lgBusy=true;btn.disabled=true;btn.textContent='جاري الدخول…';err.textContent='';
+  try{const c=client();if(!c)throw new Error('تعذّر الاتصال، تأكدي من الإنترنت');
+    const {error}=await c.auth.signInWithPassword({email:em,password:pw});
+    if(error)throw error;
+    lgBusy=false;await afterLogin();return;
+  }catch(x){const m=String(x&&x.message||x);
+    err.textContent=/Invalid login/i.test(m)?'الإيميل أو كلمة السر غلط':/fetch|network/i.test(m)?'ما قدرت أتصل، تأكدي من الإنترنت':m.slice(0,80);
+    btn.disabled=false;btn.textContent='دخول'}
+  lgBusy=false});
+document.addEventListener('click',async e=>{
+  const b=e.target.closest('[data-act="logout"]');if(!b)return;
+  const ok=await ask({icon:'info',title:'تسجيل خروج؟',text:'دفترك محفوظ في السحابة، وترجعينه بتسجيل الدخول.',confirm:'خروج',cancel:'إلغاء'});if(!ok)return;
+  try{if(meta().on&&meta().dirty){clearTimeout(timer);await push()}}catch{}
+  try{await client().auth.signOut({scope:'local'})}catch{}
+  locked=true;render()});
+(function boot(n){if(!window.supabase&&n<100)return setTimeout(()=>boot(n+1),100);session().then(s=>{if(s){locked=false;render()}})})(0);
 })();
 
 /* <<< sync */
