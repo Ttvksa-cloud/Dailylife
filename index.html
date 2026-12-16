@@ -492,21 +492,21 @@ const SDEF=[{id:'s_inma',name:'أرباح الإنماء'},{id:'s_eid',name:'ا�
 const FS=()=>db.fin.srcs||(db.fin.srcs=SDEF.map(x=>({...x})));
 const FI=()=>db.fin.inc||(db.fin.inc=[]);
 const MNAMES=['يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'];
-function incomeCard(y){const srcs=FS(),all=FI().filter(e=>String(e.date).startsWith(String(y))),nowK=todayKey().slice(0,7);
+function incomeBody(y){const srcs=FS(),all=FI().filter(e=>String(e.date).startsWith(String(y))),nowK=todayKey().slice(0,7);
   const cell=(m,sid)=>all.filter(e=>+e.date.slice(5,7)===m+1&&e.src===sid).reduce((a,e)=>a+e.amt,0);
   const colTot=sid=>all.filter(e=>e.src===sid).reduce((a,e)=>a+e.amt,0),grand=srcs.reduce((a,x)=>a+colTot(x.id),0);
   const sname=id=>(srcs.find(x=>x.id===id)||{}).name||'مصدر محذوف';
   const body=MNAMES.map((n,m)=>{const mt=srcs.reduce((a,x)=>a+cell(m,x.id),0),k=y+'-'+pad(m+1);
     return `<tr class="${k===nowK?'cur':''}"><th scope="row">${n}</th>${srcs.map(x=>{const v=cell(m,x.id);return `<td>${v?fmt(v):'—'}</td>`}).join('')}<td><b>${mt?fmt(mt):'—'}</b></td></tr>`}).join('');
   const list=all.slice().sort((a,b)=>(b.date+(b.at||'')).localeCompare(a.date+(a.at||''))).map(e=>`<div class="inc-row"><span>${esc(e.date)}</span><span>${esc(sname(e.src))}${e.note?` · <small>${esc(e.note)}</small>`:''}</span><b>+ ${rs(e.amt)}</b><button type="button" class="rm-task" data-act="incrm" data-id="${e.id}" data-k="incrm:${e.id}" aria-label="حذف">${I('x',12)}</button></div>`).join('');
-  return `<section class="card" style="margin-top:20px">${head('star','مصادر الدخل','INCOME SOURCES')}
-  <p class="hint">سجّل كل إيداع يجيك مع تاريخه، ويتجمّع لك على الأشهر. تقدر تضيف مصدر جديد متى ما جاك شيء.</p>
+  return `<div>
+  
   <div class="inc-form"><select id="incSrc" aria-label="المصدر">${srcs.map(x=>`<option value="${x.id}">${esc(x.name)}</option>`).join('')}</select><input id="incDate" type="date" value="${todayKey()}" aria-label="التاريخ"><input id="incAmt" type="number" inputmode="decimal" min="0" step="0.01" placeholder="المبلغ (ريال)"><input id="incNote" maxlength="60" placeholder="ملاحظة (اختياري)"><label class="inc-dist"><input id="incDist" type="checkbox"> وزّعه على البطاقات أيضاً</label><button type="button" class="primary" data-act="incadd" data-k="incadd">${I('plus',14)}إضافة إيداع</button></div>
   <div class="src-chips">${srcs.map(x=>`<span class="src-chip">${esc(x.name)}<button type="button" data-act="srcrm" data-id="${x.id}" data-k="srcrm:${x.id}" aria-label="حذف المصدر">${I('x',11)}</button></span>`).join('')}</div>
   <div class="inc-form"><input id="srcName" maxlength="30" placeholder="اسم مصدر دخل جديد، مثل: تعاون أو مشروع"><button type="button" class="secondary" data-act="srcadd" data-k="srcadd">${I('plus',14)}إضافة مصدر دخل جديد</button></div>
   <div class="monthly-head" style="margin:14px 0 6px"><h3>جدول ${y}</h3><div class="arrows"><button type="button" data-act="ynav" data-n="-1" data-k="iprev" aria-label="السنة السابقة">${I('cr',18)}</button><button type="button" data-act="ynav" data-n="1" data-k="inext" aria-label="السنة التالية">${I('cl',18)}</button></div></div>
   <div class="tbl"><table class="inc-tbl"><thead><tr><th>الشهر</th>${srcs.map(x=>`<th>${esc(x.name)}</th>`).join('')}<th>إجمالي الشهر</th></tr></thead><tbody>${body}</tbody><tfoot><tr><th>الإجمالي</th>${srcs.map(x=>`<td>${fmt(colTot(x.id))}</td>`).join('')}<td><b>${rs(grand)}</b></td></tr></tfoot></table></div>
-  ${list?`<h4 style="margin:16px 0 6px">إيداعات ${y}</h4><div class="inc-list">${list}</div>`:'<p class="empty-line">ما فيه إيداعات مسجلة لهذي السنة.</p>'}</section>`}
+  ${list?`<h4 style="margin:16px 0 6px">إيداعات ${y}</h4><div class="inc-list">${list}</div>`:'<p class="empty-line">ما فيه إيداعات مسجلة لهذي السنة.</p>'}</div>`}
 function makeSplit(amt){const C=FC().filter(c=>Number(c.pct)>0),o={};let big=null,tot=0;
   C.forEach(c=>{const v=r2(amt*Number(c.pct)/100);o[c.id]=v;tot+=v;if(!big||Number(c.pct)>Number(big.pct))big=c});
   const sp=FC().reduce((a,c)=>a+Number(c.pct||0),0);if(big&&Math.abs(sp-100)<1e-9)o[big.id]=r2(o[big.id]+(amt-tot));return o}
@@ -646,6 +646,12 @@ function monthHTML(){
 }
 
 /* ---------- money ---------- */
+
+let addTab='tx';
+function recBody(){return `${db.fin.rec.map(r=>`<div class="tx ${r.type}"><span>${esc(r.name)} · من ${r.start}</span><b>${r.type==='in'?'+':'−'}${fmt(r.amt)}</b><button type="button" data-act="recrm" data-id="${r.id}" data-k="recrm:${r.id}" aria-label="حذف">${I('x',12)}</button></div>`).join('')||'<p class="empty-line">ما أضفت شيء.</p>'}
+   <div class="tx-form"><select id="rType"><option value="out">مصروف</option><option value="in">دخل</option></select><input id="rName" placeholder="الاسم"><input id="rAmt" type="number" inputmode="decimal" min="0" placeholder="المبلغ"><input id="rStart" type="month" value="${todayKey().slice(0,7)}"><button type="button" class="primary" data-act="recadd" data-k="recadd">${I('plus',14)}إضافة</button></div>`}
+function addCard(y){const tabs=[['tx','دخل أو مصروف','اكتبي المبلغ وبيتوزع على بطاقاتك لو دخل، ولو مصروف اختاري الفئة.'],['inc','إيداع من مصدر','سجّلي إيداع جاك من مصدر معيّن (مثل أرباح أو عيدية) مع تاريخه، ويتجمّع لك على الأشهر.'],['rec','شهري ثابت','شي يتكرر كل شهر (إيجار، اشتراك، راتب). ينحسب تلقائياً في ملخص كل شهر.']],cur=tabs.find(t=>t[0]===addTab)||tabs[0];
+  return `<section class="card pink" style="margin-top:20px">${head('plus','إضافة','ADD')}<div class="msub" role="tablist" aria-label="نوع الإضافة">${tabs.map(([k,l])=>`<button type="button" role="tab" data-act="atab" data-v="${k}" data-k="atab:${k}" aria-pressed="${addTab===k}">${l}</button>`).join('')}</div><p class="hint">${cur[2]}</p>${addTab==='tx'?txForm('fm'):addTab==='inc'?incomeBody(y):recBody()}</section>`}
 function moneyWalletHTML(){
   if(!mcur){const dt=parseKey(cursor);mcur={y:dt.getFullYear(),m:dt.getMonth()}}
   const C=FC(),G=FG(),T=db.fin.tx,y=mcur.y,sumP=C.reduce((a,c)=>a+Number(c.pct||0),0);
@@ -666,21 +672,20 @@ function moneyWalletHTML(){
    <div class="goaltrack"><span style="width:${gp}%"></span></div><div class="hint">${Math.round(gp*10)/10}% من الهدف${gp>=100?' 🎉 وصلتي لهدفك!':''}</div>
    <div class="goalinputs"><label class="field-label">هدف الادخار (ريال)<input type="number" min="1" data-f="gtarget" value="${target}"></label><label class="field-label">مبلغ أضيفه لمدخراتي<input id="gAdd" type="number" step="0.01" placeholder="مثلاً 50"></label><button type="button" class="primary" data-act="gadd" data-k="gadd">${I('plus',14)}إضافة للادخار</button></div>
    <div class="hint">الإضافة هنا تسجّل مبلغاً في هدف الادخار فقط، ولا تحوّل أموالاً بين حسابات بنكية.</div></section>
-  <div class="cards-grid"><section class="card pink">${head('plus','إضافة عملية','ADD')}${txForm('fm')}</section>
+  ${addCard(y)}<div class="cards-grid" style="margin-top:20px">
    <section class="card lavender">${head('star','توزيع أرباحي على الفئات','ALLOCATION')}<p class="hint" id="pctHint">${pctTxt(sumP)}</p>
    <div class="alloc-grid">${C.map((c,i)=>{const al=cardIn(c.id),sp=cardOut(c.id),bal=al-sp,li=lastIn(c.id);
     return `<div class="allocation" style="--c:${esc(c.color)}"><div class="top"><span>${esc(c.name)}</span><span>${c.pct}%</span></div><div class="bal ${bal<0?'neg':''}"><small>الموجود في البطاقة</small><strong>${rs(bal)}</strong></div><input data-fc="name" data-i="${i}" value="${esc(c.name)}" placeholder="اسم الفئة"><div class="row2"><label>النسبة %<input type="number" min="0" max="100" data-fc="pct" data-i="${i}" value="${c.pct}"></label><label>اللون<input type="color" data-fc="color" data-i="${i}" value="${esc(c.color)}"></label></div><div class="hint">دخلها: ${rs(al)} · صرفتي: ${rs(sp)}${li?` · آخر إضافة: +${fmt(li)}`:''}</div><div class="bar"><span style="width:${al?Math.min(100,sp/al*100):0}%"></span></div><button type="button" class="secondary smallbtn" data-act="fcatrm" data-i="${i}" data-k="fcatrm:${i}">حذف الفئة</button></div>`}).join('')}</div>
    ${orph.length?`<p class="warn-line">⚠️ عندك ${orph.length} مصروف (${rs(orphSum)}) بدون بطاقة، فما انخصم من أي بطاقة. اختر لها بطاقة من «سجل العمليات».</p>`:''}
    <div class="fin-actions"><button type="button" class="secondary" data-act="fcatadd" data-k="fcatadd">${I('plus',14)}فئة جديدة</button><button type="button" class="secondary" data-act="fcatreset" data-k="fcatreset">إرجاع النسب الأصلية</button></div>
    <p class="hint">التوزيع حسابي للمتابعة، ولا ينقل المال فعلياً بين حسابات بنكية.</p></section></div>
-  ${incomeCard(y)}
+  
   <section class="card" style="margin-top:20px">${head('ok','سجل العمليات','TRANSACTIONS')}<div class="tbl"><table><thead><tr><th>التاريخ والوقت</th><th>العملية</th><th>النوع</th><th>الفئة</th><th>المبلغ</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>${T.length?'':'<p class="empty-line">لسه ما أضفتِ عمليات. ابدئي بإضافة ربح أو مصروف 💗</p>'}</section>
   <section class="card" style="margin-top:20px"><div class="monthly-head" style="margin:0 0 10px"><h3>📊 ملخص السنة ${y}</h3><div class="arrows"><button type="button" data-act="ynav" data-n="-1" data-k="fprev" aria-label="السنة السابقة">${I('cr',18)}</button><button type="button" data-act="ynav" data-n="1" data-k="fnext" aria-label="السنة التالية">${I('cl',18)}</button></div></div>
    <div class="month-stats"><div><span>دخل السنة</span><strong>${rs(yi)}</strong></div><div><span>صرف السنة</span><strong>${rs(yo)}</strong></div><div><span>عدد العمليات</span><strong>${yt.length}</strong></div><div><span>أكثر فئة صرفاً</span><strong>${top?esc(top[0]):'—'}</strong></div></div>
    <div class="recap">في ${y}: دخلتي ${rs(yi)} وصرفتي ${rs(yo)}، والمتبقي حسابياً ${rs(yi-yo)}. الملخص يتحدّث تلقائياً كلما أضفتِ عمليات.</div>
-   <div class="tbl"><table><tr><th>الشهر</th><th>الدخل</th><th>المصروف</th><th>الصافي</th><th>أيام الدفتر</th><th>الإنجاز</th></tr>${R.map(r=>`<tr><td>${F.mo.format(new Date(y,r.m,1))}</td><td>${fmt(r.f.inc)}</td><td>${fmt(r.f.out)}</td><td>${fmt(r.f.bal)}</td><td>${r.n}</td><td>${r.n?pct(r.avg)+'%':'—'}</td></tr>`).join('')}</table></div></section>
-  <section class="card blue" style="margin-top:20px">${head('clock','أمور منتظمة (شهرية)','RECURRING')}<p class="goal">تُحسب تلقائياً في ملخص كل شهر من شهر البداية: إيجار، اشتراكات…</p>${db.fin.rec.map(r=>`<div class="tx ${r.type}"><span>${esc(r.name)} · من ${r.start}</span><b>${r.type==='in'?'+':'−'}${fmt(r.amt)}</b><button type="button" data-act="recrm" data-id="${r.id}" data-k="recrm:${r.id}" aria-label="حذف">${I('x',12)}</button></div>`).join('')||'<p class="empty-line">ما أضفت شيء.</p>'}
-   <div class="tx-form"><select id="rType"><option value="out">مصروف</option><option value="in">دخل</option></select><input id="rName" placeholder="الاسم"><input id="rAmt" type="number" inputmode="decimal" min="0" placeholder="المبلغ"><input id="rStart" type="month" value="${todayKey().slice(0,7)}"><button type="button" class="primary" data-act="recadd" data-k="recadd">${I('plus',14)}إضافة</button></div></section>`;
+   <div class="tbl"><table><tr><th>الشهر</th><th>الدخل</th><th>المصروف</th><th>الصافي</th><th>أيام الدفتر</th><th>الإنجاز</th></tr>${R.map(r=>`<tr><td>${F.mo.format(new Date(y,r.m,1))}</td><td>${fmt(r.f.inc)}</td><td>${fmt(r.f.out)}</td><td>${fmt(r.f.bal)}</td><td>${r.n}</td><td>${r.n?pct(r.avg)+'%':'—'}</td></tr>`).join('')}</table></div></section>`;
+
 }
 /* ---------- finance: مصاريفي (separate app in an iframe, data lives in Supabase) ---------- */
 let msub='wallet',_finAttr='';
@@ -926,6 +931,7 @@ document.addEventListener('click',async e=>{
     case 'bgrm':{const x=(db.settings.bgs||[]).find(v=>v.id===b.dataset.id);if(!x)return;const ok=await ask({icon:'trash',title:'حذف خلفية «'+x.name+'»؟',text:'ما راح تقدر ترجعها بعد الحذف.',confirm:'احذف'});if(!ok)return;db.settings.bgs=db.settings.bgs.filter(v=>v.id!==x.id);if(db.settings.bgActive===x.id)db.settings.bgActive=null;persist();applyBg();render();return}
     case 'sync-on':case 'sync-now':case 'sync-off':case 'sync-cloud':case 'sync-up':case 'sync-undo':Sync.act(b.dataset.act);return;
     case 'msub':msub=b.dataset.v==='mine'?'mine':'wallet';render();if(msub==='mine')setTimeout(()=>{const f=document.querySelector('.fin-frame');if(f)f.scrollIntoView({block:'start'})},40);return;
+    case 'atab':addTab=['tx','inc','rec'].includes(b.dataset.v)?b.dataset.v:'tx';render();return;
     case 'go':go(b.dataset.v);return;
     case 'sound':db.settings.sound=!db.settings.sound;persist();pendingFx=null;render();blip(660);return;
     case 'today':setDay(todayKey());enterMode='cards';render();return;
