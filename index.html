@@ -411,7 +411,7 @@ const chk=on=>`<span class="checkbox">${on?I('check',14):''}</span>`;
 const numField=(id,label,f,val,unit,extra='')=>`<label class="number-field" for="${id}"><span>${label}</span><div><input id="${id}" type="number" inputmode="decimal" min="0" ${extra} data-f="${f}" value="${esc(val)}"><small>${unit}</small></div></label>`;
 
 function sidebarHTML(){
-  const nav=[['today','اليوم','home'],['month','الشهر','bars'],['money','المالية','star'],['settings','تخصيص','pen']];
+  const nav=[['today','اليوم','home'],['month','الشهر','bars'],['money','المالية','star'],['dreams','أمنياتي وأهدافي','heart'],['settings','تخصيص','pen']];
   const cur=view==='day'?'today':view;
   const q=QUOTES[Math.abs(Math.floor(parseKey(cursor)/864e5))%QUOTES.length];
   return `<a class="brand" href="#today" data-k="brand"><img class="journal-logo brand-logo" src="${logo()}" alt=""><span>${esc(nm('title'))}<small>MY DAILY JOURNAL</small></span></a>
@@ -566,11 +566,10 @@ function foodTab(d){
 function validLink(u){try{const x=new URL(u);return /^https?:$/.test(x.protocol)?x:null}catch{return null}}
 const fmtMin=m=>{m=Math.round(m);if(!m)return '0 دقيقة';const h=Math.floor(m/60),r=m%60;return h?`${h} س${r?` و${r} د`:''}`:`${r} دقيقة`};
 function moveTab(d,c){
-  const ws=d.workouts.map((w,i)=>{const u=validLink(w.link);
+  const ws=d.workouts.map((w,i)=>{const hv=w.hr!==undefined?w.hr:(Number(w.min)?Math.floor(Number(w.min)/60):''),mv=w.mn!==undefined?w.mn:(Number(w.min)?Number(w.min)%60:'');
     return `<div class="workout"><div class="workout-heading"><strong>مشوار ${i+1}</strong><button type="button" class="remove-workout" data-act="wkrm" data-id="${w.id}" data-k="wkrm:${w.id}">${I('trash',16)}حذف</button></div>
     <label class="field-label" for="wk-${w.id}-name">وين رحت؟<input id="wk-${w.id}-name" data-f="wk:${w.id}:name" value="${esc(w.name)}" placeholder="مثال: السوق، الكافيه، بيت الجدة"></label>
-    <div class="video-input"><label class="field-label" for="wk-${w.id}-link">رابط الموقع (اختياري)<input id="wk-${w.id}-link" type="url" inputmode="url" dir="ltr" data-f="wk:${w.id}:link" value="${esc(w.link)}" placeholder="https://"></label>${u?`<a class="secondary" href="${esc(u.href)}" target="_blank" rel="noopener noreferrer">${I('link',14)}فتح</a>`:''}</div>
-    <div class="workout-time">${numField(`wk-${w.id}-min`,'المدة بالدقائق',`wk:${w.id}:min`,w.min,'دقيقة','max="1000"')}</div></div>`}).join('');
+    <div class="workout-time" style="display:grid;grid-template-columns:1fr 1fr;gap:12px">${numField(`wk-${w.id}-hr`,'ساعات',`wk:${w.id}:hr`,hv,'ساعة','max="24"')}${numField(`wk-${w.id}-mn`,'دقائق',`wk:${w.id}:mn`,mv,'دقيقة','max="59"')}</div></div>`}).join('');
   return `<div class="cards-grid"><section class="card pink wide">${head('gym',esc(nm('c_move')),'TRIPS')}<div class="workouts">${ws||'<p class="empty-line">ما سجّلت مشاوير اليوم.</p>'}</div><button type="button" class="secondary add-workout" data-act="wkadd" data-k="wkadd">${I('plus',16)}إضافة مشوار</button><div class="total-line">${I('gym',18)}<b id="moveTotal">عدد المشاوير: ${c.trips}</b></div></section></div>`;
 }
 function restTab(d,c){
@@ -695,6 +694,24 @@ function moneyHTML(){
   const tg=`<div class="msub" role="group" aria-label="أقسام المالية"><button type="button" data-act="msub" data-v="wallet" data-k="msub-wallet" aria-pressed="${msub==='wallet'}">بطاقاتي</button><button type="button" data-act="msub" data-v="mine" data-k="msub-mine" aria-pressed="${msub==='mine'}">مصاريفي</button></div>`;
   return tg+(msub==='mine'?finFrameHTML():moneyWalletHTML())}
 /* ---------- settings ---------- */
+
+/* ===== أمنياتي وأهدافي ===== */
+let dtab='goals',gyear=new Date().getFullYear();
+function goalsCard(){const G=db.settings.goals||{},L=G[gyear]||[],n=L.filter(x=>x.done).length,pct=L.length?Math.round(n/L.length*100):0,cy=new Date().getFullYear();
+  const past=gyear<cy?'<p class="goal">هذي سنة سابقة: شوفي كم أنجزتِ منها، وتقدرين تعدّلين العلامات.</p>':gyear>cy?'<p class="goal">سنة جاية: خططي لها من الحين.</p>':'<p class="goal">أهداف هذي السنة. أول ما تبدأ سنة جديدة تفتح لك صفحة فاضية، وهذي تبقى محفوظة.</p>';
+  return `<section class="card mint">${head('star','أهداف السنة','YEAR GOALS')}
+  <div class="add-row" style="justify-content:center;margin:0 0 10px"><button type="button" class="secondary" data-act="gyr" data-n="-1" data-k="gyr-m" aria-label="السنة السابقة">السنة السابقة</button><strong style="font-size:22px;min-width:70px;text-align:center">${gyear}</strong><button type="button" class="secondary" data-act="gyr" data-n="1" data-k="gyr-p" aria-label="السنة التالية">السنة التالية</button></div>${past}
+  <div class="tasks">${L.map(x=>`<div class="care-row ${x.done?'done':''}"><button type="button" class="task-toggle" data-act="goaltog" data-id="${x.id}" data-k="goaltog:${x.id}" aria-pressed="${!!x.done}">${chk(x.done)}<span>${esc(x.text)}</span></button><button type="button" class="rm-task" data-act="goalrm" data-id="${x.id}" data-k="goalrm:${x.id}" aria-label="حذف">${I('x',14)}</button></div>`).join('')||'<p class="empty-line">ما أضفتِ أهداف لسنة '+gyear+' بعد.</p>'}</div>
+  <div class="add-row"><input id="goalNew" maxlength="80" placeholder="مثال: أصمم مواقع"><button type="button" class="secondary" data-act="goaladd" data-k="goaladd">${I('plus',14)}إضافة</button></div>
+  <div class="derived">${I('check',14)}<span>أنجزتِ ${n} من ${L.length} (${pct}%)</span></div>
+  <div style="height:8px;border-radius:99px;background:rgba(255,255,255,.12);margin-top:10px;overflow:hidden"><div style="height:100%;width:${pct}%;background:linear-gradient(90deg,#a78bfa,#7ee0b5)"></div></div></section>`}
+function wishesCard(){const L=db.settings.wishes||[],n=L.filter(x=>x.got).length;
+  return `<section class="card pink">${head('heart','قائمة أمنياتي','WISHLIST')}<p class="goal">أي شيء تتمنينه: هدية، غرض، تجربة. علّمي عليه لما يتحقق.</p>
+  <div class="tasks">${L.map(x=>`<div class="care-row ${x.got?'done':''}"><button type="button" class="task-toggle" data-act="wishtog" data-id="${x.id}" data-k="wishtog:${x.id}" aria-pressed="${!!x.got}">${chk(x.got)}<span>${esc(x.name)}${x.note?` <small style="opacity:.7">· ${esc(x.note)}</small>`:''}</span></button><button type="button" class="rm-task" data-act="wishrm" data-id="${x.id}" data-k="wishrm:${x.id}" aria-label="حذف">${I('x',14)}</button></div>`).join('')||'<p class="empty-line">القائمة فاضية، اكتبي أول أمنية 💜</p>'}</div>
+  <div class="add-row"><input id="wishNew" maxlength="60" placeholder="مثال: ساعة جوال"><input id="wishNote" maxlength="60" placeholder="ملاحظة (اختياري)"><button type="button" class="secondary" data-act="wishadd" data-k="wishadd">${I('plus',14)}إضافة</button></div>
+  <div class="derived">${I('check',14)}<span>تحقق ${n} من ${L.length}</span></div></section>`}
+function dreamsHTML(){const tabs=[['goals','أهداف السنة'],['wishes','قائمة الأمنيات']];
+  return `<div class="msub" role="tablist" aria-label="أمنياتي وأهدافي">${tabs.map(([k,l])=>`<button type="button" role="tab" data-act="dtab" data-v="${k}" data-k="dtab-${k}" aria-pressed="${dtab===k}">${l}</button>`).join('')}</div><div class="cards-grid">${dtab==='wishes'?wishesCard():goalsCard()}</div>`}
 function settingsHTML(){
   const S=db.settings,inp=(k,l)=>`<label class="field-label">${l}<input data-f="nm:${k}" value="${esc(nm(k))}" maxlength="30"></label>`;
   const img=(id,l,src,on)=>`<div class="img-set"><img src="${src}" alt=""><div><b>${l}</b><div class="add-row"><label class="secondary file-btn">${I('up',14)}تغيير<input type="file" accept="image/*" data-img="${id}" hidden></label>${on?`<button type="button" class="secondary" data-act="imgreset" data-id="${id}" data-k="imgreset:${id}">الافتراضي</button>`:''}</div></div></div>`;
@@ -759,7 +776,7 @@ function render(){applyBg();
   if(s1!==sbSig){$('#sidebar').innerHTML=sidebarHTML();sbSig=s1}
   if(s2!==tbSig){$('#topbar').innerHTML=topbarHTML();tbSig=s2}
   const ct=$('#content');ct.classList.remove('enter','enter-cards');
-  ct.innerHTML=(view==='day'?dayHTML():view==='month'?monthHTML():view==='money'?moneyHTML():settingsHTML())+`<footer>${I('heart',12)}دفتر يومياتي · بياناتك تبقى على جهازك</footer>`;
+  ct.innerHTML=(view==='day'?dayHTML():view==='month'?monthHTML():view==='money'?moneyHTML():view==='dreams'?dreamsHTML():settingsHTML())+`<footer>${I('heart',12)}دفتر يومياتي · بياناتك تبقى على جهازك</footer>`;
   if(enterMode){void ct.offsetWidth;ct.classList.add(enterMode==='all'?'enter':'enter-cards');enterMode=null}
   if(fk){const n=document.querySelector(`[data-k="${CSS.escape(fk)}"]`);if(n){try{n.focus({preventScroll:true})}catch{}}}
   window.scrollTo(0,sy);dockPlayer();
@@ -790,7 +807,7 @@ setInterval(tick,1000);
 
 /* ---------- navigation ---------- */
 function route(){
-  const h=location.hash.slice(1);view=h==='month'?'month':h==='money'||h==='guide'?'money':h==='settings'?'settings':'day';
+  const h=location.hash.slice(1);view=h==='month'?'month':h==='money'||h==='guide'?'money':h==='settings'?'settings':h==='dreams'?'dreams':'day';
   if((view==='month'||view==='money')&&!mcur){const dt=parseKey(cursor);mcur={y:dt.getFullYear(),m:dt.getMonth()}}
   if(view==='day')needStrip=true;
   enterMode='all';render();
@@ -877,7 +894,7 @@ document.addEventListener('click',async e=>{const k=e.target.closest('[data-pk]'
   if(v!=='del'&&n>=4&&await hashPin(i.value)===db.settings.pin){locked=false;lockErr='';render()}});
 document.addEventListener('keydown',e=>{
   if(locked){const k=/^\d$/.test(e.key)?e.key:e.key==='Backspace'?'del':null;if(k){const b=document.querySelector(`[data-pk="${k}"]`);b&&b.click()}else if(e.key==='Enter'){const f=$('#lockForm');f&&f.requestSubmit()}return}
-  if(e.key!=='Enter')return;const m={wAmt:'wadd',mNew:'madd',careNew:'careadd',evTitle:'evadd',mealNew:'mealadd',fdAmt:'txadd',fdDesc:'txadd',fmAmt:'txadd',fmDesc:'txadd',rName:'recadd',rAmt:'recadd'}[e.target.id];
+  if(e.key!=='Enter')return;const m={wAmt:'wadd',mNew:'madd',careNew:'careadd',wishNew:'wishadd',goalNew:'goaladd',evTitle:'evadd',mealNew:'mealadd',fdAmt:'txadd',fdDesc:'txadd',fmAmt:'txadd',fmDesc:'txadd',rName:'recadd',rAmt:'recadd'}[e.target.id];
   if(m){e.preventDefault();const sec=e.target.closest('section'),b=sec&&sec.querySelector(`[data-act="${m}"]`);b&&b.click()}});
 
 /* ---------- events ---------- */
@@ -893,6 +910,14 @@ document.addEventListener('click',async e=>{
     case 'mplus':{const m=M().find(x=>x.id===b.dataset.id);if(!m)return;let v=(Number(m.prog)||0)+Number(b.dataset.n);v=Math.max(0,m.total?Math.min(v,Number(m.total)):v);m.prog=v;if(!isFuture(cursor))ensureDay(cursor).media[m.id]=v;persist();render();return}
     case 'mdone':{const m=M().find(x=>x.id===b.dataset.id);if(!m)return;if(!Number(m.total)){toast('اكتب عدد الحلقات الإجمالي أولاً');return}m.prog=Number(m.total);if(!isFuture(cursor))ensureDay(cursor).media[m.id]=m.prog;persist();render();toast('مبروك، خلّصتها!');return}
     case 'mrm':db.settings.media=M().filter(x=>x.id!==b.dataset.id);persist();render();return;
+    case 'dtab':dtab=b.dataset.v==='wishes'?'wishes':'goals';render();return;
+    case 'gyr':gyear=Math.max(2000,Math.min(new Date().getFullYear()+1,gyear+Number(b.dataset.n)));render();return;
+    case 'goaladd':{const i=$('#goalNew'),v=i?i.value.trim():'';if(!v){i&&i.focus();return}const G=db.settings.goals||(db.settings.goals={});(G[gyear]||(G[gyear]=[])).push({id:'g'+uid(),text:v.slice(0,80),done:false});persist();render();return}
+    case 'goaltog':{const x=((db.settings.goals||{})[gyear]||[]).find(v=>v.id===b.dataset.id);if(!x)return;x.done=!x.done;persist();render();return}
+    case 'goalrm':{const L=(db.settings.goals||{})[gyear]||[],x=L.find(v=>v.id===b.dataset.id);if(!x)return;const ok=await ask({icon:'trash',title:'حذف هذا الهدف؟',text:'«'+x.text+'» بينحذف من أهداف '+gyear+'.',confirm:'احذف'});if(!ok)return;db.settings.goals[gyear]=L.filter(v=>v.id!==x.id);persist();render();return}
+    case 'wishadd':{const i=$('#wishNew'),v=i?i.value.trim():'',n=$('#wishNote');if(!v){i&&i.focus();return}(db.settings.wishes||(db.settings.wishes=[])).push({id:'s'+uid(),name:v.slice(0,60),note:n?n.value.trim().slice(0,60):'',got:false});persist();render();return}
+    case 'wishtog':{const x=(db.settings.wishes||[]).find(v=>v.id===b.dataset.id);if(!x)return;x.got=!x.got;persist();render();return}
+    case 'wishrm':{const x=(db.settings.wishes||[]).find(v=>v.id===b.dataset.id);if(!x)return;const ok=await ask({icon:'trash',title:'حذف هذي الأمنية؟',text:'«'+x.name+'» بتنحذف من القائمة.',confirm:'احذف'});if(!ok)return;db.settings.wishes=db.settings.wishes.filter(v=>v.id!==x.id);persist();render();return}
     case 'care':{const w=wkKey(cursor),c=db.care[w]||(db.care[w]={});c[b.dataset.id]=!c[b.dataset.id];persist();render();return}
     case 'careadd':{const i=$('#careNew'),v=i?i.value.trim():'';if(!v){i&&i.focus();return}(db.settings.care||(db.settings.care=[])).push({id:'c'+uid(),name:v.slice(0,40)});persist();render();return}
     case 'carerm':db.settings.care=(db.settings.care||[]).filter(x=>x.id!==b.dataset.id);persist();render();return;
@@ -1015,7 +1040,9 @@ function onField(el,type){
   else if(a==='wake')d.sleep.wake=el.value;
   else if(a==='notes')d.notes=el.value;else if(a==='phone')d.phone=el.value===''?'':Math.max(0,Number(el.value)||0);
   else if(a==='wk'){const w=d.workouts.find(x=>x.id===b);if(!w)return;
-    if(c==='min'||c==='rounds')w[c]=num(el.value);else w[c]=el.value;
+    if(c==='hr'||c==='mn'){if(w.hr===undefined)w.hr=Number(w.min)?Math.floor(Number(w.min)/60):'';if(w.mn===undefined)w.mn=Number(w.min)?Number(w.min)%60:'';
+      w[c]=num(el.value);const tot=(Number(w.hr)||0)*60+(Number(w.mn)||0);w.min=tot||''}
+    else if(c==='min'||c==='rounds')w[c]=num(el.value);else w[c]=el.value;
     if(c==='link'&&type==='change'){persist();render();return}}
   persist();live();
 }
